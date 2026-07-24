@@ -1,0 +1,29 @@
+name: spatialAQ
+channel: 
+    - conda-forge
+    - defaults
+dependencies:
+  - python=3.11
+  - odc-stac
+  - pystac-client
+  - pystac=1.11.0
+  - geopandas
+  - xarray
+  - rasterio
+
+  - pip
+  - pip:
+    - pandas
+    - requests
+    - retry_requests
+    - requests_cache
+    - openmeteo_requests
+    - numpy
+    - duckdb
+    - matplotlib
+    - mlforecast
+    - optuna
+    - xgboost
+    - utilsforecast           
+    - python-dotenv
+
