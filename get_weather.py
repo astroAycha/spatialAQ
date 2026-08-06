@@ -8,7 +8,7 @@ from retry_requests import retry
 class WeatherDataDownloader:
 	
     def __init__(self,
-                 base_url: str = "https://api.open-meteo.com/v1/forecast"):
+                 base_url: str = "https://archive-api.open-meteo.com/v1/archive"):
         self.base_url = base_url
         # Setup the Open-Meteo API client with cache and retry on error
         self.cache_session = requests_cache.CachedSession('.cache', expire_after = 3600)
@@ -96,6 +96,7 @@ class WeatherDataDownloader:
             df = pd.DataFrame(hourly_data)
             df["latitude"] = response.Latitude()
             df["longitude"] = response.Longitude()
+            df["source"] = "station"
             dataframes.append(df)
 
         return pd.concat(dataframes, ignore_index=True)
