@@ -18,9 +18,8 @@ def generate_prediction_grid(bbox: tuple[float, float, float, float],
 
     Returns
     -------
-        DataFrame with 'sensor_id' (grid cell id), 
-        'x' (lon), 'y' (lat) columns matching the schema 
-        get_distance_to_highways / get_distance_to_water expect.
+        DataFrame with:
+        'id' (grid cell id), 'x' (lon), 'y' (lat), and 'source' columns
     """
 
     to_utm = Transformer.from_crs("EPSG:4326", utm_crs, always_xy=True)
@@ -39,7 +38,7 @@ def generate_prediction_grid(bbox: tuple[float, float, float, float],
     lon, lat = to_wgs84.transform(xx, yy)
 
     return pd.DataFrame({
-        "sensor_id": np.arange(1, len(lon) + 1),
+        "id": np.array([f"{i}_grid" for i in range(1, len(lon) + 1)]),
         "x": lon,
         "y": lat,
         "source": "grid"

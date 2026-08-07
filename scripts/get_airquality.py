@@ -26,7 +26,8 @@ class AQDataDownloader:
         Parameters
         ----------
         bbox : tuple
-            A tuple containing the bounding box coordinates (min_lon, min_lat, max_lon, max_lat).
+            A tuple containing the bounding box coordinates 
+            (min_lon, min_lat, max_lon, max_lat).
 
         Returns
         -------
@@ -190,7 +191,7 @@ class AQDataDownloader:
                         continue
 
                     data['name'] = name
-                    data['sensor_id'] = sensor_id
+                    data['id'] = str(sensor_id)+"_sensor"
                     data['latitude'] = s_lat
                     data['longitude'] = s_lon
                     df_list.append(data)

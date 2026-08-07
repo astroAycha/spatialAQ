@@ -1,4 +1,4 @@
-"""Extract water bodies data"""
+"""Extract roads data"""
 
 import duckdb
 import pandas as pd
@@ -15,20 +15,17 @@ def duckdb_connect() -> duckdb.DuckDBPyConnection:
     """
 
     conn = duckdb.connect()
-    conn.execute("INSTALL spatial;")
     conn.execute("LOAD spatial;")
-    conn.execute("INSTALL httpfs;")
-    conn.execute("LOAD httpfs;")
     conn.execute("SET s3_region='us-west-2';")
 
     return conn
 
 
-def get_water_bodies(conn: duckdb.DuckDBPyConnection,
-                     bbox: tuple[float, float, float, float],
-                     cache_path: str | Path) -> pd.DataFrame:
+def get_highways(conn: duckdb.DuckDBPyConnection,
+                 bbox: tuple[float, float, float, float],
+                 cache_path: str | Path) -> pd.DataFrame:
     """
-    Get water bodies data from Overture Maps within a bounding box,
+    Get highways data from Overture Maps within a bounding box,
     caching the result to a local GeoParquet file in native WGS84.
 
     Parameters
@@ -39,7 +36,7 @@ def get_water_bodies(conn: duckdb.DuckDBPyConnection,
 
     Returns
     -------
-        DataFrame containing water body data within the bounding box.
+        DataFrame containing highways data within the bounding box.
     """
 
     cache_path = Path(cache_path)
@@ -54,14 +51,13 @@ def get_water_bodies(conn: duckdb.DuckDBPyConnection,
     query = """
             COPY (
                 SELECT
-                    id AS water_body_id,
-                    subtype,
+                    id AS road_id,
                     class,
                     geometry AS geom  -- kept in native EPSG:4326, matches GeoParquet's CRS84 tag
                 FROM read_parquet(
-                    's3://overturemaps-us-west-2/release/2026-06-17.0/theme=base/type=water/*',
+                    's3://overturemaps-us-west-2/release/2026-06-17.0/theme=transportation/type=segment/*',
                     hive_partitioning=1)
-                WHERE subtype IN ('ocean', 'lake', 'reservoir')
+                WHERE class IN ('motorway', 'trunk')
                 AND bbox.xmin < ? + 0.3
                 AND bbox.xmax > ? - 0.3
                 AND bbox.ymin < ? + 0.3
@@ -76,44 +72,44 @@ def get_water_bodies(conn: duckdb.DuckDBPyConnection,
     ).df()
 
 
-def get_distance_to_water(conn: duckdb.DuckDBPyConnection,
-                          points: pd.DataFrame,
-                          water_bodies_path: str | Path) -> pd.DataFrame:
+def get_distance_to_highways(conn: duckdb.DuckDBPyConnection,
+                             points: pd.DataFrame,
+                             highways_path: str | Path) -> pd.DataFrame:
     """
-    Calculate the distance from each point to the nearest water body.
+    Calculate the distance from each point to the nearest highway.
 
     Parameters
     ----------
         conn: DuckDB connection object.
         points: DataFrame containing points with 'sensor_id', 'x', and 'y' columns.
-        water_bodies_path: Path to the cached water bodies GeoParquet file (native WGS84).
+        highways_path: Path to the cached highways GeoParquet file (native WGS84).
 
     Returns
     -------
-        DataFrame with each point's nearest water body and distance to it.
+        DataFrame with each point's nearest highway and distance to it.
     """
 
     points = points.rename(columns={'coordinates.latitude': 'y',
                                     'coordinates.longitude': 'x',
                                     'id': 'sensor_id'})
+    points["source"] = "station"
 
     conn.register("points_view", points)
     conn.execute("CREATE OR REPLACE TABLE points AS SELECT * FROM points_view;")
 
     # Read the cached WGS84 geometry and transform to UTM here, once, at use-time
     conn.execute(f"""
-        CREATE OR REPLACE TABLE water_bodies AS
+        CREATE OR REPLACE TABLE highways AS
         SELECT
-            water_body_id,
-            subtype,
+            road_id,
             class,
             ST_Transform(geom::GEOMETRY, 'EPSG:4326', 'EPSG:32617') AS geom_utm
-        FROM read_parquet('{Path(water_bodies_path).as_posix()}');
+        FROM read_parquet('{Path(highways_path).as_posix()}');
     """)
 
     conn.execute("""
-        CREATE INDEX IF NOT EXISTS water_bodies_geom_idx
-        ON water_bodies USING RTREE (geom_utm);
+        CREATE INDEX IF NOT EXISTS highways_geom_idx
+        ON highways USING RTREE (geom_utm);
     """)
 
     query = """
@@ -129,17 +125,16 @@ def get_distance_to_water(conn: duckdb.DuckDBPyConnection,
                 p.sensor_id,
                 p.x,
                 p.y,
-                w.water_body_id AS nearest_water_body_id,
-                w.subtype AS nearest_water_subtype,
-                w.class AS nearest_water_class,
-                ST_Distance(p.geom_utm, w.geom_utm) AS distance_to_water_m
+                h.road_id AS nearest_road_id,
+                h.class AS nearest_road_class,
+                ST_Distance(p.geom_utm, h.geom_utm) AS distance_m
             FROM points_utm p
             CROSS JOIN LATERAL (
-                SELECT water_body_id, subtype, class, geom_utm
-                FROM water_bodies
+                SELECT road_id, class, geom_utm
+                FROM highways
                 ORDER BY ST_Distance(p.geom_utm, geom_utm)
                 LIMIT 1
-            ) w
+            ) h
             ORDER BY p.sensor_id;
             """
 
